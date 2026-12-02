@@ -26,10 +26,13 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify({ error: "Укажите ?id=168226 или ?username=НИК" }));
   }
 
+  // Точные заголовки из браузера — ключевой момент: content-type: text/plain!
   const apiHeaders = {
-    "Content-Type": "application/json",
+    "accept": "application/json",
+    "accept-language": "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7",
+    "content-type": "text/plain",
     "Origin": "https://bloxd.io",
-    "Referer": "https://bloxd.io",
+    "Referer": "https://bloxd.io/",
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
   };
 
@@ -44,7 +47,7 @@ const server = http.createServer(async (req, res) => {
   };
 
   async function fetchProfile(contentsObj) {
-    const response = await fetch("https://bloxd.io", {
+    const response = await fetch("https://social12.bloxd.io/social/get-player-profile", {
       method: "POST",
       headers: apiHeaders,
       body: JSON.stringify({
@@ -62,7 +65,7 @@ const server = http.createServer(async (req, res) => {
     if (id) {
       result = await fetchProfile({ playerUrlId: String(id) });
     } else if (username) {
-      // Перебираем возможные варианты передачи ника в get-player-profile
+      // Проверяем варианты передачи ника в get-player-profile
       const payloads = [
         { playerUrlId: username },
         { playerName: username },
@@ -71,11 +74,10 @@ const server = http.createServer(async (req, res) => {
 
       for (const payload of payloads) {
         const attempt = await fetchProfile(payload);
+        result = attempt;
         if (attempt.ok && !attempt.text.includes('"isError":true')) {
-          result = attempt;
           break;
         }
-        result = attempt;
       }
     }
 
