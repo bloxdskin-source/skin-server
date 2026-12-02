@@ -4,5 +4,9 @@
   "type": "module",
   "scripts": {
     "start": "node server.js"
+  },
+  "dependencies": {
+    "colyseus.js": "^0.15.0",
+    "ws": "^8.18.0"
   }
 }
