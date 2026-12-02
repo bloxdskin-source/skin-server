@@ -41,10 +41,11 @@ const server = http.createServer(async (req, res) => {
     "1PAPISID": "N/A",
     "3PSID": "N/A",
     "1PSID": "N/A",
-    "3PSIDMC": "N/A",
-    "3PSIDMCPP": "N/A",
-    "3PSIDMCSP": "N/A"
+    "3PSIDMC": "GJ_g4EdCubM-7qPSLMOy7XIRP8s8SgPl9pDDoWapImh4FJbDD6voxWOGjucS7n_Sz4vGzQ2Qz5nR6sS3aovEDkNj5SRIkF5y4Quurp_ChKuHiATkMOzPiU-ZLPv5KCc223jR1B5xArG0Vhtg5gHx3Shw2wSKd7pAum5WND7AEv5HbAgZ8GExFLBcd6xBcx-uDF0ms9jnANv5Cpv4VvyRAXnCXNvYf-gxKOUggxwHcGRgXVzO0ZpIWsuzcp",
+    "3PSIDMCPP": "ztJ9nmiMPMJ36O6FRM37314CiB3l3XUf8BJb.ztJUTB3l31yRHeU2iOVldXsOd_4OPS8CQXbq5L373eV_Im96zfgy3rvM56Cqdyysd_8d3MwMie8FIQytTfsNie8yneFUTY9c3rUci18yABJUTYC-ie8OLfgBHfsyTh_-Tm8tHf4UnYaMPeT9nNsyABJXZfsrnKJX6Ys-im6MP17MTK8Unm4JTNRMPy2IjLwMie8FIQytTfshZfsrnKJX5QscZfTUINXMPeT9nNsyABJ9iNggIN4yiK4yTB3lTeV7iY6731Tyi1sUnYaMPrh73ey9IB3lRdiCsr3OPS6YRBwMTf9w3rvFsOXYRr5tRdHwABJ9IQ5MPMJMnmbaTBgrnmyyn15MABJUiKRMPMJMnmbaTBg9imXMABJOIQ3MPMJMnmbaTBgrnmyyn15Mj5.-lNV8wpVfihpBd3HU-EIp6SxmExkKwi2fjtS73wanCOwoNbqTuVqIR3nwpFEvfqfvPJWNTDHcoWPA7PCRjKOnE",
+    "3PSIDMCSP": "1j0f03K6J009m01000001j0010s17wILM90p0q000R00tsw10B000J00bW70"
   };
+
 
   async function fetchProfile(contentsObj) {
     const response = await fetch("https://social12.bloxd.io/social/get-player-profile", {
