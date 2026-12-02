@@ -16,7 +16,6 @@ const server = http.createServer(async (req, res) => {
   const id = url.searchParams.get("id");
   const username = url.searchParams.get("username");
 
-  // Главная проверка, чтобы Render видел, что сервер жив
   if (url.pathname === "/health") {
     res.writeHead(200);
     return res.end(JSON.stringify({ status: "ok" }));
@@ -44,61 +43,52 @@ const server = http.createServer(async (req, res) => {
     "3PSIDMCSP": "N/A"
   };
 
-  try {
-    let playerUrlId = id;
-
-    // Шаг 1: Поиск ID по нику (если ID не передан напрямую)
-    if (!playerUrlId && username) {
-      const searchRes = await fetch("https://bloxd.io", {
-        method: "POST",
-        headers: apiHeaders,
-        body: JSON.stringify({
-          metricsCookies: defaultMetrics,
-          contents: { playerName: username }
-        })
-      });
-
-      const searchText = await searchRes.text();
-      if (searchRes.ok) {
-        const searchData = JSON.parse(searchText);
-        playerUrlId = searchData.urlId || searchData.playerUrlId;
-      } else {
-        res.writeHead(502);
-        return res.end(JSON.stringify({
-          step: "resolve_username",
-          status: searchRes.status,
-          details: searchText.slice(0, 300)
-        }));
-      }
-    }
-
-    if (!playerUrlId) {
-      res.writeHead(404);
-      return res.end(JSON.stringify({ error: "Игрок не найден" }));
-    }
-
-    // Шаг 2: Получаем профиль и скин по playerUrlId
-    const profileRes = await fetch("https://bloxd.io", {
+  async function fetchProfile(contentsObj) {
+    const response = await fetch("https://bloxd.io", {
       method: "POST",
       headers: apiHeaders,
       body: JSON.stringify({
         metricsCookies: defaultMetrics,
-        contents: { playerUrlId: String(playerUrlId) }
+        contents: contentsObj
       })
     });
+    const text = await response.text();
+    return { ok: response.ok, status: response.status, text };
+  }
 
-    const profileText = await profileRes.text();
+  try {
+    let result = null;
 
-    if (!profileRes.ok) {
+    if (id) {
+      result = await fetchProfile({ playerUrlId: String(id) });
+    } else if (username) {
+      // Перебираем возможные варианты передачи ника в get-player-profile
+      const payloads = [
+        { playerUrlId: username },
+        { playerName: username },
+        { name: username }
+      ];
+
+      for (const payload of payloads) {
+        const attempt = await fetchProfile(payload);
+        if (attempt.ok && !attempt.text.includes('"isError":true')) {
+          result = attempt;
+          break;
+        }
+        result = attempt;
+      }
+    }
+
+    if (!result || !result.ok) {
       res.writeHead(502);
       return res.end(JSON.stringify({
         step: "get_profile",
-        status: profileRes.status,
-        details: profileText.slice(0, 300)
+        status: result?.status,
+        details: result?.text?.slice(0, 400)
       }));
     }
 
-    const data = JSON.parse(profileText);
+    const data = JSON.parse(result.text);
 
     res.writeHead(200);
     res.end(JSON.stringify({
