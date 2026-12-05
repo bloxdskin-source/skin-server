@@ -1,9 +1,4 @@
 import http from "node:http";
-import WebSocket from "ws";
-import * as Colyseus from "colyseus.js";
-
-// Делаем WebSocket доступным глобально для colyseus.js в Node.js
-globalThis.WebSocket = WebSocket;
 
 const PORT = process.env.PORT || 3000;
 
@@ -16,6 +11,7 @@ const apiHeaders = {
   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 };
 
+// Ваши куки (если они перестанут работать, их нужно будет обновить из браузера)
 const defaultMetrics = {
   "3PAPISID": "N/A",
   "1PAPISID": "N/A",
@@ -26,53 +22,44 @@ const defaultMetrics = {
   "3PSIDMCSP": "1j0f03K6J009m01000001j0010s17wILM90p0q000R00tsw10B000J00bW70"
 };
 
-// Функция поиска urlId по нику через Colyseus WebSocket
+/**
+ * Поиск ID через редирект (работает только на сервере, так как нет CORS)
+ */
 async function resolveUsernameToId(username) {
-  const client = new Colyseus.Client("wss://social12.bloxd.io");
-
-  // Подключаемся к социальной комнате (передаем пустые опции или ник, если нужно)
-  const room = await client.joinOrCreate("social_updates_12", {
-    metricsCookies: defaultMetrics
+  const url = `https://bloxd.io/player/${encodeURIComponent(username)}`;
+  
+  const response = await fetch(url, {
+    method: 'GET',
+    redirect: 'manual', // Запрещаем автоматический переход
+    headers: {
+      'User-Agent': apiHeaders['User-Agent']
+    }
   });
 
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      room.leave();
-      reject(new Error("Таймаут ожидания ответа от комнаты social_updates_12"));
-    }, 8000);
-
-    // Слушаем все входящие сообщения от сервера Colyseus
-    room.onMessage("*", (type, message) => {
-      // Ищем в ответе urlId игрока
-      if (message && typeof message === "object") {
-        const foundId =
-          message.urlId ||
-          message.playerUrlId ||
-          message.player?.urlId ||
-          (Array.isArray(message.players) &&
-            message.players.find((p) => p.name?.toLowerCase() === username.toLowerCase())?.urlId);
-
-        if (foundId) {
-          clearTimeout(timer);
-          room.leave();
-          resolve(String(foundId));
-        }
+  // Если сервер ответил 301 редиректом
+  if (response.status === 301 || response.status === 302) {
+    const location = response.headers.get('location');
+    if (location) {
+      const match = location.match(/\/player\/(\d+)\//);
+      if (match && match[1]) {
+        return match[1];
       }
-    });
-
-    // Отправляем запрос на поиск игрока по нику
-    // ВАЖНО: точное имя события ("searchPlayers" / "getPlayerByName") нужно сверить по WS в браузере
-    room.send("searchPlayers", { query: username });
-    room.send("getPlayerUrlId", { name: username });
-  });
+    }
+  }
+  
+  throw new Error(`Не удалось найти ID для игрока ${username}. Статус: ${response.status}`);
 }
 
+/**
+ * Получение профиля по ID
+ */
 async function getProfileById(playerUrlId) {
-  const res = await fetch("https://bloxd.io", {
+  // ИСПРАВЛЕННЫЙ URL: используем social8.bloxd.io
+  const res = await fetch("https://social8.bloxd.io/social/get-player-profile", {
     method: "POST",
     headers: apiHeaders,
     body: JSON.stringify({
-      metricsCookies: defaultMetrics,
+      metricsCookies: defaultMetrics, // Если ругается на куки, можно попробовать пустой массив []
       contents: { playerUrlId: String(playerUrlId) }
     })
   });
@@ -85,6 +72,7 @@ async function getProfileById(playerUrlId) {
 }
 
 const server = http.createServer(async (req, res) => {
+  // Разрешаем CORS для вашего фронтенда
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
   res.setHeader("Content-Type", "application/json;charset=UTF-8");
@@ -112,9 +100,11 @@ const server = http.createServer(async (req, res) => {
     let playerUrlId = id;
 
     if (!playerUrlId && username) {
+      // Если передан ник, сначала узнаем ID
       playerUrlId = await resolveUsernameToId(username);
     }
 
+    // Запрашиваем профиль
     const data = await getProfileById(playerUrlId);
 
     res.writeHead(200);
@@ -123,18 +113,23 @@ const server = http.createServer(async (req, res) => {
         {
           name: data.player?.name,
           urlId: data.player?.urlId,
-          cosmetics: data.player?.cosmetics
+          cosmetics: data.player?.cosmetics,
+          stats: {
+            totalPlayMinutes: data.player?.totalPlayMinutes,
+            accountCreatedAt: data.player?.accountCreatedAt
+          }
         },
         null,
         2
       )
     );
   } catch (err) {
+    console.error("Ошибка сервера:", err.message);
     res.writeHead(502);
     res.end(JSON.stringify({ error: err.message }));
   }
 });
 
 server.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+  console.log(`Proxy server running on port ${PORT}`);
 });
