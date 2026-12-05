@@ -11,7 +11,7 @@ const apiHeaders = {
   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 };
 
-// Ваши куки (если они перестанут работать, их нужно будет обновить из браузера)
+// Если куки протухнут, замените их на свежие из вашего браузера
 const defaultMetrics = {
   "3PAPISID": "N/A",
   "1PAPISID": "N/A",
@@ -22,114 +22,68 @@ const defaultMetrics = {
   "3PSIDMCSP": "1j0f03K6J009m01000001j0010s17wILM90p0q000R00tsw10B000J00bW70"
 };
 
-/**
- * Поиск ID через редирект (работает только на сервере, так как нет CORS)
- */
+// 1. Получаем ID через редирект (работает только на сервере)
 async function resolveUsernameToId(username) {
   const url = `https://bloxd.io/player/${encodeURIComponent(username)}`;
-  
   const response = await fetch(url, {
     method: 'GET',
-    redirect: 'manual', // Запрещаем автоматический переход
-    headers: {
-      'User-Agent': apiHeaders['User-Agent']
-    }
+    redirect: 'manual', 
+    headers: { 'User-Agent': apiHeaders['User-Agent'] }
   });
 
-  // Если сервер ответил 301 редиректом
   if (response.status === 301 || response.status === 302) {
     const location = response.headers.get('location');
     if (location) {
       const match = location.match(/\/player\/(\d+)\//);
-      if (match && match[1]) {
-        return match[1];
-      }
+      if (match && match[1]) return match[1];
     }
   }
-  
-  throw new Error(`Не удалось найти ID для игрока ${username}. Статус: ${response.status}`);
+  throw new Error(`Игрок ${username} не найден`);
 }
 
-/**
- * Получение профиля по ID
- */
+// 2. Получаем профиль по ID
 async function getProfileById(playerUrlId) {
-  // ИСПРАВЛЕННЫЙ URL: используем social8.bloxd.io
   const res = await fetch("https://social8.bloxd.io/social/get-player-profile", {
     method: "POST",
     headers: apiHeaders,
     body: JSON.stringify({
-      metricsCookies: defaultMetrics, // Если ругается на куки, можно попробовать пустой массив []
+      metricsCookies: defaultMetrics,
       contents: { playerUrlId: String(playerUrlId) }
     })
   });
 
-  if (!res.ok) {
-    throw new Error(`Ошибка профиля Bloxd: ${res.status}`);
-  }
-
+  if (!res.ok) throw new Error(`Ошибка Bloxd API: ${res.status}`);
   return await res.json();
 }
 
+// 3. HTTP Сервер
 const server = http.createServer(async (req, res) => {
-  // Разрешаем CORS для вашего фронтенда
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
   res.setHeader("Content-Type", "application/json;charset=UTF-8");
 
-  if (req.method === "OPTIONS") {
-    res.writeHead(204);
-    return res.end();
-  }
-
   const url = new URL(req.url, `http://${req.headers.host}`);
-  const id = url.searchParams.get("id");
   const username = url.searchParams.get("username");
 
-  if (url.pathname === "/health") {
-    res.writeHead(200);
-    return res.end(JSON.stringify({ status: "ok" }));
-  }
-
-  if (!id && !username) {
+  if (!username) {
     res.writeHead(400);
-    return res.end(JSON.stringify({ error: "Укажите ?username=НИК или ?id=168226" }));
+    return res.end(JSON.stringify({ error: "Укажите ?username=НИК" }));
   }
 
   try {
-    let playerUrlId = id;
-
-    if (!playerUrlId && username) {
-      // Если передан ник, сначала узнаем ID
-      playerUrlId = await resolveUsernameToId(username);
-    }
-
-    // Запрашиваем профиль
+    const playerUrlId = await resolveUsernameToId(username);
     const data = await getProfileById(playerUrlId);
 
     res.writeHead(200);
-    res.end(
-      JSON.stringify(
-        {
-          name: data.player?.name,
-          urlId: data.player?.urlId,
-          cosmetics: data.player?.cosmetics,
-          stats: {
-            totalPlayMinutes: data.player?.totalPlayMinutes,
-            accountCreatedAt: data.player?.accountCreatedAt
-          }
-        },
-        null,
-        2
-      )
-    );
+    res.end(JSON.stringify(data.player, null, 2)); // Отдаем весь объект player
+    
   } catch (err) {
-    console.error("Ошибка сервера:", err.message);
-    res.writeHead(502);
+    console.error("Ошибка:", err.message);
+    res.writeHead(404);
     res.end(JSON.stringify({ error: err.message }));
   }
 });
 
 server.listen(PORT, () => {
-  console.log(`Proxy server running on port ${PORT}`);
+  console.log(`✅ Сервер запущен на http://localhost:${PORT}`);
+  console.log(`Пример: http://localhost:${PORT}/?username=YT__ERR0R9999K__YT`);
 });
